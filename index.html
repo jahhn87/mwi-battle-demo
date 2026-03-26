@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Made With Intent — Battle Demo</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'Courier New', monospace;
+    }
+    #game-container {
+      position: relative;
+      width: 800px;
+      height: 500px;
+      background: #0e1020;
+      border: 3px solid #222;
+      overflow: hidden;
+      image-rendering: pixelated;
+    }
+    #battle-scene {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    #battle-area {
+      position: relative;
+      height: 310px;
+      background: #0e1020;
+      border-bottom: 3px solid #222;
+      overflow: hidden;
+    }
+    #bg-canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      z-index: 0;
+    }
+    #enemy-area {
+      position: absolute;
+      top: 20px;
+      right: 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      z-index: 10;
+    }
+    #enemy-status-box {
+      background: #fff;
+      border: 3px solid #000;
+      padding: 8px 14px;
+      min-width: 200px;
+    }
+    #enemy-name {
+      font-size: 13px;
+      font-weight: bold;
+      color: #000;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+    .hp-row { display: flex; align-items: center; gap: 6px; }
+    .hp-label { font-size: 10px; font-weight: bold; color: #000; letter-spacing: 1px; }
+    .hp-bar-track { flex: 1; height: 8px; background: #333; border: 1px solid #000; }
+    .hp-bar-fill { height: 100%; transition: width 0.6s ease, background-color 0.4s; }
+    #enemy-hp-fill { background: #E85929; width: 100%; }
+    #enemy-sprite {
+      width: 180px; height: 180px;
+      object-fit: contain;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 8px 16px rgba(0,0,0,0.9));
+      transform-origin: bottom center;
+    }
+    #player-area {
+      position: absolute;
+      bottom: 20px; left: 60px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      z-index: 10;
+    }
+    #player-sprite {
+      width: 140px; height: 140px;
+      object-fit: contain;
+      image-rendering: pixelated;
+      filter: drop-shadow(0 6px 12px rgba(0,0,0,0.95));
+      transform-origin: bottom center;
+    }
+    #player-status-box {
+      background: #fff;
+      border: 3px solid #000;
+      padding: 8px 14px;
+      min-width: 200px;
+    }
+    #player-name {
+      font-size: 13px; font-weight: bold; color: #000;
+      text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px;
+    }
+    #player-hp-fill { background: #E85929; width: 100%; }
+    #ui-panel { height: 190px; background: #000; display: flex; flex-direction: column; }
+    #text-box {
+      padding: 12px 20px; height: 80px;
+      border-bottom: 2px solid #222;
+      display: flex; align-items: center;
+    }
+    #battle-text { color: #fff; font-size: 15px; line-height: 1.5; letter-spacing: 0.5px; }
+    #cursor {
+      display: inline-block; width: 10px; height: 14px;
+      background: #E85929; margin-left: 4px;
+      animation: blink 0.8s step-end infinite;
+      vertical-align: middle;
+    }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    #move-menu {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      gap: 2px; padding: 10px;
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s;
+    }
+    #move-menu.visible { opacity: 1; pointer-events: all; }
+    .move-btn {
+      background: #111; border: 2px solid #333; color: #fff;
+      font-family: 'Courier New', monospace;
+      font-size: 13px; font-weight: bold;
+      text-transform: uppercase; letter-spacing: 1px;
+      cursor: pointer; padding: 6px 12px; text-align: left;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .move-btn:hover { background: #E85929; border-color: #E85929; }
+    .move-btn .move-type {
+      font-size: 9px; color: #888; font-weight: normal;
+      display: block; margin-top: 2px; letter-spacing: 0.5px;
+    }
+    .move-btn:hover .move-type { color: rgba(255,255,255,0.7); }
+    #flash {
+      position: absolute; inset: 0; background: #fff;
+      opacity: 0; pointer-events: none; z-index: 100;
+    }
+    @keyframes shake {
+      0%,100%{transform:translateX(0)} 20%{transform:translateX(-8px)}
+      40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)}
+    }
+    @keyframes bounce { 0%,100%{transform:translateY(0)} 40%{transform:translateY(-12px)} }
+    @keyframes fadeInUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+    .shaking { animation: shake 0.4s ease; }
+    .bouncing { animation: bounce 0.4s ease; }
+    #intro-screen {
+      position: absolute; inset: 0; background: #000;
+      display: flex; flex-direction: column;
+      justify-content: center; align-items: center;
+      z-index: 200; gap: 24px; cursor: pointer;
+    }
+    #intro-logo { font-size: 11px; color: #555; letter-spacing: 3px; text-transform: uppercase; }
+    #intro-title {
+      font-size: 28px; font-weight: bold; color: #fff;
+      letter-spacing: 4px; text-transform: uppercase;
+      text-align: center; line-height: 1.3;
+    }
+    #intro-title span { color: #E85929; }
+    #intro-subtitle { font-size: 11px; color: #666; letter-spacing: 2px; text-transform: uppercase; }
+    #intro-prompt {
+      font-size: 12px; color: #E85929; letter-spacing: 2px;
+      text-transform: uppercase; animation: blink 1.2s step-end infinite; margin-top: 16px;
+    }
+    #result-overlay {
+      position: absolute; inset: 0; background: rgba(0,0,0,0.88);
+      display: none; flex-direction: column;
+      justify-content: center; align-items: center;
+      z-index: 150; gap: 16px;
+    }
+    #result-overlay.visible { display: flex; animation: fadeInUp 0.5s ease; }
+    #result-title { font-size: 32px; font-weight: bold; color: #E85929; text-transform: uppercase; letter-spacing: 4px; }
+    #result-subtitle { font-size: 12px; color: #fff; letter-spacing: 2px; text-align: center; line-height: 1.8; max-width: 500px; }
+    #result-restart {
+      margin-top: 16px; font-size: 11px; color: #555;
+      letter-spacing: 2px; text-transform: uppercase;
+      cursor: pointer; animation: blink 1.2s step-end infinite;
+    }
+  </style>
+</head>
+<body>
+<div id="game-container">
+
+  <div id="intro-screen" onclick="startBattle()">
+    <div id="intro-logo">Made With Intent · Manchester</div>
+    <div id="intro-title">A wild <span>ABANDONR</span><br>appeared!</div>
+    <div id="intro-subtitle">Intent Detection System — Active</div>
+    <div id="intro-prompt">▶ Press anywhere to begin</div>
+  </div>
+
+  <div id="battle-scene">
+    <div id="battle-area">
+      <canvas id="bg-canvas" width="800" height="310"></canvas>
+
+      <div id="enemy-area">
+        <div id="enemy-status-box">
+          <div id="enemy-name">ABANDONR</div>
+          <div class="hp-row">
+            <span class="hp-label">HP</span>
+            <div class="hp-bar-track"><div class="hp-bar-fill" id="enemy-hp-fill"></div></div>
+          </div>
+        </div>
+        <img id="enemy-sprite" src="assets/cart.png" alt="Abandonr">
+      </div>
+
+      <div id="player-area">
+        <img id="player-sprite" src="assets/david.png" alt="David">
+        <div id="player-status-box">
+          <div id="player-name">DAVID M.</div>
+          <div class="hp-row">
+            <span class="hp-label">HP</span>
+            <div class="hp-bar-track"><div class="hp-bar-fill" id="player-hp-fill"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <div id="flash"></div>
+    </div>
+
+    <div id="ui-panel">
+      <div id="text-box">
+        <div id="battle-text"><span id="cursor"></span></div>
+      </div>
+      <div id="move-menu">
+        <button class="move-btn" onclick="playerAttack(0)">
+          Intent Scan<span class="move-type">Reveals weakness · 20 DMG</span>
+        </button>
+        <button class="move-btn" onclick="playerAttack(1)">
+          Exit Intercept<span class="move-type">Blocks Ghost · 35 DMG</span>
+        </button>
+        <button class="move-btn" onclick="playerAttack(2)">
+          Nudge Deploy<span class="move-type">Right msg, right moment · 45 DMG</span>
+        </button>
+        <button class="move-btn" onclick="playerAttack(3)">
+          Discount Withhold<span class="move-type">Protects margin · 30 DMG</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="result-overlay">
+    <div id="result-title"></div>
+    <div id="result-subtitle"></div>
+    <div id="result-restart" onclick="resetGame()">▶ Play again</div>
+  </div>
+
+</div>
+<script>
+// ══════════════════════════════════════════
+// MANCHESTER BACKGROUND
+// ══════════════════════════════════════════
+const bgCanvas = document.getElementById('bg-canvas');
+const bgCtx = bgCanvas.getContext('2d');
+
+// Draw static city to offscreen canvas once
+const offscreen = document.createElement('canvas');
+offscreen.width = 800; offscreen.height = 310;
+const oCtx = offscreen.getContext('2d');
+
+function drawCity(ctx) {
+  const W = 800, H = 310, GY = 262;
+
+  // Sky gradient — Manchester overcast
+  const sky = ctx.createLinearGradient(0, 0, 0, GY);
+  sky.addColorStop(0, '#0b0d1c');
+  sky.addColorStop(0.6, '#151929');
+  sky.addColorStop(1,   '#212640');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, GY);
+
+  // Clouds
+  function cloud(x, y, r, a) {
+    ctx.fillStyle = `rgba(90,100,130,${a})`;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x+r*0.9, y-r*0.25, r*0.72, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x+r*1.7, y, r*0.58, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x-r*0.5, y+r*0.1, r*0.5, 0, Math.PI*2); ctx.fill();
+  }
+  cloud(90,  36, 30, 0.30);
+  cloud(280, 22, 38, 0.24);
+  cloud(540, 32, 42, 0.26);
+  cloud(730, 18, 26, 0.20);
+
+  // Building helper — draws from ground up
+  function bld(x, w, h, col) {
+    ctx.fillStyle = col;
+    ctx.fillRect(x, GY - h, w, h);
+  }
+
+  const C_FAR  = '#161622';
+  const C_MID  = '#0e0e1c';
+  const C_NEAR = '#090912';
+  const C_FRONT= '#050509';
+
+  // Far layer
+  bld(0,   90, 30, C_FAR);
+  bld(85,  60, 44, C_FAR);
+  bld(680,115, 26, C_FAR);
+  bld(730, 90, 32, C_FAR);
+  bld(778, 70, 36, C_FAR);
+
+  // Mid layer
+  bld(0,   58, 62, C_MID);
+  bld(52,  50, 80, C_MID);
+  bld(96,  44, 50, C_MID);
+  bld(135, 55, 72, C_MID);
+  bld(245, 50, 55, C_MID);
+  bld(290, 48, 60, C_MID);
+  bld(395, 52, 65, C_MID);
+  bld(442, 46, 52, C_MID);
+  bld(488, 50, 76, C_MID);
+  bld(533, 44, 60, C_MID);
+  bld(573, 48, 46, C_MID);
+  bld(616, 52, 68, C_MID);
+  bld(664, 46, 55, C_MID);
+  bld(705, 50, 62, C_MID);
+  bld(750, 45, 50, C_MID);
+
+  // Near layer — Northern Quarter left side
+  bld(0,   52, 88, C_NEAR);
+  bld(48,  44,112, C_NEAR);
+  bld(86,  40, 74, C_NEAR);
+
+  // ── MANCHESTER TOWN HALL ── (Victorian gothic, left of center)
+  bld(155, 54, 72, C_FRONT);  // base
+  bld(170, 30,125, C_FRONT);  // tower
+  // Spire
+  ctx.fillStyle = C_FRONT;
+  ctx.beginPath();
+  ctx.moveTo(170, GY-125);
+  ctx.lineTo(200, GY-125);
+  ctx.lineTo(185, GY-168);
+  ctx.closePath();
+  ctx.fill();
+  // Clock face
+  ctx.fillStyle = 'rgba(255,210,90,0.8)';
+  ctx.beginPath(); ctx.arc(185, GY-105, 10, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = C_FRONT;
+  ctx.beginPath(); ctx.arc(185, GY-105, 7, 0, Math.PI*2); ctx.fill();
+  // Clock hands
+  ctx.strokeStyle = 'rgba(255,210,90,0.9)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(185, GY-105); ctx.lineTo(185, GY-113); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(185, GY-105); ctx.lineTo(191, GY-107); ctx.stroke();
+
+  bld(212, 42, 85, C_NEAR);
+  bld(248, 40, 65, C_NEAR);
+  bld(282, 46, 90, C_NEAR);
+
+  // ── BEETHAM TOWER ── (Deansgate — Manchester's iconic glass skyscraper)
+  bld(332, 40, 75, C_FRONT);  // wide base
+  // Main tall shaft
+  ctx.fillStyle = C_FRONT;
+  ctx.fillRect(338, GY-252, 24, 252);
+  // Glass shimmer strips
+  ctx.fillStyle = 'rgba(80,120,200,0.07)';
+  for (let i = 0; i < 4; i++) ctx.fillRect(340+i*5, GY-250, 3, 248);
+  // Blade at top (the distinctive horizontal fin)
+  ctx.fillStyle = C_FRONT;
+  ctx.fillRect(330, GY-258, 40, 9);
+  // Right-side wing protrusion
+  ctx.fillRect(362, GY-215, 13, 44);
+  // Lit windows — staggered pattern
+  ctx.fillStyle = 'rgba(255,220,110,0.55)';
+  for (let row = 0; row < 17; row++) {
+    for (let col = 0; col < 2; col++) {
+      if ((row + col) % 3 !== 0) {
+        ctx.fillRect(341 + col*10, GY-248 + row*13, 7, 8);
+      }
+    }
+  }
+
+  // More buildings right of Beetham
+  bld(376, 46, 70, C_NEAR);
+  bld(416, 42, 82, C_NEAR);
+  bld(452, 40, 58, C_NEAR);
+  bld(486, 44, 76, C_NEAR);
+  bld(524, 38, 65, C_NEAR);
+  bld(556, 42, 80, C_NEAR);
+  bld(592, 40, 55, C_NEAR);
+  bld(626, 46, 70, C_NEAR);
+  bld(666, 40, 60, C_NEAR);
+  bld(700, 44, 52, C_NEAR);
+  bld(738, 38, 46, C_NEAR);
+  bld(770, 40, 54, C_NEAR);
+
+  // Lit windows on various buildings
+  const winData = [
+    {x:0, y:GY-85, cols:3, rows:4, cw:14, ch:18},
+    {x:49, y:GY-108, cols:2, rows:5, cw:15, ch:18},
+    {x:213, y:GY-82, cols:2, rows:4, cw:14, ch:17},
+    {x:376, y:GY-68, cols:3, rows:3, cw:12, ch:17},
+    {x:556, y:GY-78, cols:3, rows:4, cw:11, ch:16},
+    {x:626, y:GY-68, cols:3, rows:3, cw:11, ch:17},
+  ];
+  ctx.fillStyle = 'rgba(255,210,90,0.42)';
+  winData.forEach(b => {
+    for (let r = 0; r < b.rows; r++) {
+      for (let c = 0; c < b.cols; c++) {
+        if ((r*3 + c*7) % 5 !== 0) {
+          ctx.fillRect(b.x + c*b.cw + 2, b.y + r*b.ch + 2, b.cw-4, b.ch-4);
+        }
+      }
+    }
+  });
+
+  // ── GROUND — cobblestone ──
+  const gGrad = ctx.createLinearGradient(0, GY, 0, H);
+  gGrad.addColorStop(0, '#181820');
+  gGrad.addColorStop(1, '#0a0a10');
+  ctx.fillStyle = gGrad;
+  ctx.fillRect(0, GY, W, H-GY);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+  ctx.lineWidth = 1;
+  for (let y = GY+9; y < H; y += 13) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  for (let x = 0; x < W; x += 24) {
+    ctx.beginPath(); ctx.moveTo(x, GY); ctx.lineTo(x-8, H); ctx.stroke();
+  }
+
+  // ── STREET LAMP ──
+  ctx.fillStyle = '#1c1c2a';
+  ctx.fillRect(466, GY-88, 5, 88);   // post
+  ctx.fillRect(455, GY-88, 20, 5);   // arm
+  ctx.fillRect(453, GY-89, 7, 7);    // lamp head
+  // Glow bulb
+  ctx.fillStyle = 'rgba(255,195,70,0.9)';
+  ctx.beginPath(); ctx.arc(456, GY-86, 5, 0, Math.PI*2); ctx.fill();
+  // Light cone
+  const lc = ctx.createRadialGradient(456, GY-86, 0, 456, GY-86, 75);
+  lc.addColorStop(0, 'rgba(255,200,80,0.16)');
+  lc.addColorStop(1, 'rgba(255,200,80,0)');
+  ctx.fillStyle = lc;
+  ctx.beginPath(); ctx.arc(456, GY-86, 75, 0, Math.PI*2); ctx.fill();
+
+  // ── PUDDLE ──
+  ctx.fillStyle = 'rgba(60,90,160,0.18)';
+  ctx.beginPath(); ctx.ellipse(462, GY+22, 38, 9, 0, 0, Math.PI*2); ctx.fill();
+  // Beetham reflection in puddle
+  ctx.fillStyle = 'rgba(255,220,110,0.07)';
+  ctx.fillRect(340, GY+14, 18, 10);
+}
+
+drawCity(oCtx);
+
+// Rain particles
+const raindrops = Array.from({length: 180}, () => ({
+  x: Math.random() * 860,
+  y: Math.random() * 310,
+  vy: 4.5 + Math.random() * 4,
+  len: 9 + Math.random() * 11,
+  alpha: 0.1 + Math.random() * 0.18
+}));
+
+function animateBg() {
+  bgCtx.drawImage(offscreen, 0, 0);
+  raindrops.forEach(d => {
+    d.x -= d.vy * 0.25;
+    d.y += d.vy;
+    if (d.y > 315) { d.y = -d.len; d.x = Math.random() * 860; }
+    if (d.x < -5)  { d.x = 810;   d.y = Math.random() * 310; }
+    bgCtx.strokeStyle = `rgba(150,175,220,${d.alpha})`;
+    bgCtx.lineWidth = 1;
+    bgCtx.beginPath();
+    bgCtx.moveTo(d.x, d.y);
+    bgCtx.lineTo(d.x - d.vy*0.25 * (d.len/d.vy), d.y + d.len);
+    bgCtx.stroke();
+  });
+  requestAnimationFrame(animateBg);
+}
+animateBg();
+
+// ══════════════════════════════════════════
+// BATTLE MUSIC — Web Audio API chiptune
+// ══════════════════════════════════════════
+class BattleMusic {
+  constructor() { this.ctx = null; this.master = null; this.running = false; this.timer = null; }
+
+  start() {
+    if (this.running) return;
+    if (this.ctx) this.ctx.close();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.32;
+    this.master.connect(this.ctx.destination);
+    this.running = true;
+    this.loop(this.ctx.currentTime + 0.05);
+  }
+
+  fadeOut() {
+    if (!this.running) return;
+    this.running = false;
+    clearTimeout(this.timer);
+    if (this.master) this.master.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 1.5);
+    setTimeout(() => { if (this.ctx) { this.ctx.close(); this.ctx = null; } }, 2000);
+  }
+
+  note(f, t, dur, type='square', vol=0.18) {
+    if (!f || !this.ctx) return;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.type = type; o.frequency.value = f;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.87);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + dur);
+  }
+
+  kick(t) {
+    if (!this.ctx) return;
+    const o = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    o.frequency.setValueAtTime(155, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.13);
+    g.gain.setValueAtTime(0.48, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + 0.2);
+  }
+
+  snare(t) {
+    if (!this.ctx) return;
+    const buf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * 0.11), this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = this.ctx.createBufferSource();
+    const filt = this.ctx.createBiquadFilter();
+    filt.type = 'bandpass'; filt.frequency.value = 2600; filt.Q.value = 0.6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.26, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.11);
+    src.buffer = buf;
+    src.connect(filt); filt.connect(g); g.connect(this.master);
+    src.start(t); src.stop(t + 0.12);
+  }
+
+  loop(startTime) {
+    if (!this.running || !this.ctx) return;
+    const dur = this.play(startTime);
+    const wait = Math.max(0, (startTime + dur - this.ctx.currentTime - 0.15) * 1000);
+    this.timer = setTimeout(() => { if (this.running) this.loop(startTime + dur); }, wait);
+  }
+
+  play(t) {
+    // 168 BPM
+    const E = 60/168/2;   // eighth  ~0.179s
+    const Q = E * 2;      // quarter ~0.357s
+    const H = Q * 2;      // half    ~0.714s
+
+    const hz = {
+      G3:196, A3:220, B3:246.94, C4:261.63, D4:293.66, E4:329.63, G4:392,
+      A4:440, B4:493.88, C5:523.25, D5:587.33, E5:659.25, F5:698.46, G5:783.99,
+      A5:880, B5:987.77, C6:1046.5
+    };
+
+    // Lead melody — 8 bars (each bar = 4Q = 1.429s, total = 11.43s)
+    const lead = [
+      // Bar 1 — Am climbing
+      hz.E5,E, hz.C5,E, hz.A4,E, hz.C5,E, hz.E5,E, hz.G5,E, hz.A5,E, hz.G5,E,
+      // Bar 2 — descent
+      hz.E5,E, hz.D5,E, hz.C5,E, hz.B4,E, hz.A4,Q, 0,Q,
+      // Bar 3 — C major climb
+      hz.C5,E, hz.E5,E, hz.G5,E, hz.C6,E, hz.B5,E, hz.G5,E, hz.E5,E, hz.C5,E,
+      // Bar 4 — tension
+      hz.D5,E, hz.E5,E, hz.G5,E, hz.E5,E, hz.D5,Q, 0,Q,
+      // Bar 5 — F/G walk
+      hz.A5,E, hz.G5,E, hz.F5,E, hz.E5,E, hz.D5,E, hz.E5,E, hz.F5,E, hz.G5,E,
+      // Bar 6
+      hz.A5,Q, hz.G5,E, hz.E5,E, hz.C5,Q, 0,Q,
+      // Bar 7 — ascending run
+      hz.A4,E, hz.B4,E, hz.C5,E, hz.D5,E, hz.E5,E, hz.F5,E, hz.G5,E, hz.A5,E,
+      // Bar 8 — resolve Am
+      hz.A5,Q, hz.E5,Q, hz.C5,Q, hz.A4,Q,
+    ];
+
+    // Bass line
+    const bass = [
+      hz.A3,Q, hz.A3,Q, hz.E4,Q, hz.A3,Q,   hz.A3,Q, hz.C4,Q, hz.E4,Q, hz.A3,Q,
+      hz.C4,Q, hz.G3,Q, hz.C4,Q, hz.G3,Q,   hz.A3,Q, hz.A3,Q, hz.E4,Q, 0,Q,
+      hz.A3,Q, hz.A3,Q, hz.G3,Q, hz.G3,Q,   hz.A3,Q, hz.C4,Q, hz.E4,Q, hz.A3,Q,
+      hz.A3,Q, hz.A3,Q, hz.A3,Q, hz.A3,Q,   hz.A3,H, hz.A3,H,
+    ];
+
+    // Schedule lead
+    let lt = t;
+    for (let i = 0; i < lead.length; i += 2) {
+      this.note(lead[i], lt, lead[i+1] * 0.84, 'square', 0.17);
+      lt += lead[i+1];
+    }
+
+    // Schedule bass
+    let bt = t;
+    for (let i = 0; i < bass.length; i += 2) {
+      this.note(bass[i], bt, bass[i+1] * 0.72, 'square', 0.13);
+      bt += bass[i+1];
+    }
+
+    // Percussion — kick 1+3, snare 2+4, 8 bars
+    for (let bar = 0; bar < 8; bar++) {
+      const b = t + bar * Q * 4;
+      this.kick(b);       this.snare(b + Q);
+      this.kick(b+Q*2);   this.snare(b + Q*3);
+    }
+
+    return lt - t;
+  }
+}
+
+const music = new BattleMusic();
+
+// ══════════════════════════════════════════
+// GAME
+// ══════════════════════════════════════════
+const state = { enemyHp: 100, playerHp: 100, busy: false, turn: 'player' };
+
+const playerMoves = [
+  { name:'Intent Scan',       damage:20, message:"David reads the signal data... ABANDONR's intent patterns are exposed!", flavour:'Over 250 behavioural signals analysed.' },
+  { name:'Exit Intercept',    damage:35, message:'David detects cursor movement toward the browser chrome — Exit Intercept!', flavour:'ABANDONR tried to Ghost. It failed.' },
+  { name:'Nudge Deploy',      damage:45, message:'The right message, at the right moment. ABANDONR is hit hard!', flavour:'No popup blast. Just perfect timing.' },
+  { name:'Discount Withhold', damage:30, message:'This shopper has high intent — no discount needed. David holds firm!', flavour:'Margin protected. ABANDONR is confused.' },
+];
+
+const enemyMoves = [
+  { name:'Ghost',          damage:22, message:'ABANDONR used Ghost — silently closed the tab!' },
+  { name:'Tab Scatter',    damage:18, message:'ABANDONR used Tab Scatter — 5 competitor tabs opened!' },
+  { name:'Price Doubt',    damage:15, message:'ABANDONR used Price Doubt — uncertainty creeps in...' },
+  { name:'Coupon Hunt',    damage:20, message:'ABANDONR used Coupon Hunt — left to Google a discount code!' },
+  { name:'Form Fatigue',   damage:25, message:'ABANDONR used Form Fatigue — the checkout fields are overwhelming!' },
+  { name:'Second Thought', damage:17, message:'ABANDONR used Second Thought — backed out at the payment screen!' },
+];
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+function typeText(text, el, speed=28) {
+  return new Promise(resolve => {
+    el.innerHTML = ''; let i = 0;
+    const iv = setInterval(() => {
+      el.textContent += text[i++];
+      if (i >= text.length) {
+        clearInterval(iv);
+        const c = document.createElement('span'); c.id = 'cursor';
+        el.appendChild(c); resolve();
+      }
+    }, speed);
+  });
+}
+
+function setHpBar(id, pct) {
+  const f = document.getElementById(id);
+  f.style.width = Math.max(0, pct) + '%';
+  f.style.background = pct > 50 ? '#E85929' : pct > 25 ? '#e8a029' : '#e82929';
+}
+
+function flash() {
+  const f = document.getElementById('flash');
+  f.style.transition = 'none'; f.style.opacity = '0.8';
+  setTimeout(() => { f.style.transition = 'opacity 0.3s'; f.style.opacity = '0'; }, 80);
+}
+
+function shake(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('shaking'); void el.offsetWidth; el.classList.add('shaking');
+  setTimeout(() => el.classList.remove('shaking'), 500);
+}
+
+function bounce(id) {
+  const el = document.getElementById(id);
+  el.classList.remove('bouncing'); void el.offsetWidth; el.classList.add('bouncing');
+  setTimeout(() => el.classList.remove('bouncing'), 500);
+}
+
+function showMenu(v) { document.getElementById('move-menu').classList.toggle('visible', v); }
+
+async function startBattle() {
+  document.getElementById('intro-screen').style.display = 'none';
+  music.start();
+  const el = document.getElementById('battle-text');
+  showMenu(false);
+  await typeText('A wild ABANDONR appeared!', el);
+  await sleep(1200);
+  await typeText('What will DAVID M. do?', el);
+  await sleep(400);
+  showMenu(true);
+}
+
+async function playerAttack(i) {
+  if (state.busy || state.turn !== 'player') return;
+  state.busy = true; showMenu(false);
+  const move = playerMoves[i];
+  const el = document.getElementById('battle-text');
+  bounce('player-sprite');
+  await sleep(300);
+  await typeText(`DAVID M. used ${move.name}!`, el);
+  await sleep(700); flash(); shake('enemy-sprite'); await sleep(500);
+  state.enemyHp = Math.max(0, state.enemyHp - move.damage);
+  setHpBar('enemy-hp-fill', state.enemyHp);
+  await typeText(move.message, el); await sleep(800);
+  await typeText(move.flavour, el); await sleep(900);
+  if (state.enemyHp <= 0) { await endBattle('win'); state.busy = false; return; }
+  state.turn = 'enemy';
+  await enemyTurn();
+  state.busy = false;
+}
+
+async function enemyTurn() {
+  const el = document.getElementById('battle-text');
+  const move = enemyMoves[Math.floor(Math.random() * enemyMoves.length)];
+  await sleep(400);
+  await typeText(move.message, el); await sleep(700);
+  flash(); shake('player-sprite'); await sleep(500);
+  state.playerHp = Math.max(0, state.playerHp - move.damage);
+  setHpBar('player-hp-fill', state.playerHp);
+  await sleep(900);
+  if (state.playerHp <= 0) { await endBattle('lose'); return; }
+  await typeText('What will DAVID M. do?', el);
+  state.turn = 'player'; showMenu(true);
+}
+
+async function endBattle(result) {
+  const el = document.getElementById('battle-text');
+  const overlay = document.getElementById('result-overlay');
+  if (result === 'win') {
+    await typeText('ABANDONR was defeated!', el); await sleep(1000);
+    document.getElementById('result-title').textContent = 'INTENT WINS';
+    document.getElementById('result-subtitle').innerHTML =
+      'DAVID M. read the signals.<br>The shopper was understood — not bombarded.<br><br>Revenue protected. Margin intact.<br>That\'s Made With Intent.';
+  } else {
+    await typeText('DAVID M. blacked out...', el); await sleep(1000);
+    document.getElementById('result-title').textContent = 'ABANDONED';
+    document.getElementById('result-subtitle').innerHTML =
+      '69% of carts are abandoned.<br>Without intent data, you\'re guessing.<br><br>Next time, read the signals first.';
+  }
+  music.fadeOut();
+  overlay.classList.add('visible');
+}
+
+function resetGame() {
+  state.enemyHp = 100; state.playerHp = 100; state.busy = false; state.turn = 'player';
+  setHpBar('enemy-hp-fill', 100); setHpBar('player-hp-fill', 100);
+  document.getElementById('result-overlay').classList.remove('visible');
+  document.getElementById('battle-text').innerHTML = '<span id="cursor"></span>';
+  showMenu(false);
+  startBattle();
+}
+</script>
+</body>
+</html>
